@@ -11,7 +11,7 @@
   <a href="#quickstart"><img src="assets/badges/quickstart.svg" alt="Quickstart"></a>
 </p>
 
-<p><strong>🤖 Discovered by an AI agent.</strong> PocketRL's core methods were found by an autonomous research agent on <a href="https://rstation.ai/">rStation</a>, then selected and verified by human researchers, as part of DualverseAI's <a href="https://dualverse.ai/auto_research"><strong>Autonomous Research Program</strong></a>. <a href="#how-it-was-discovered">How it was discovered →</a></p>
+<p><strong>🤖 <a href="#how-it-was-discovered">Discovered by an AI agent.</a></strong> PocketRL's core methods were found by an autonomous research agent on <a href="https://rstation.ai/">rStation</a>, then selected and verified by human researchers, as part of DualverseAI's <a href="https://dualverse.ai/auto_research"><strong>Autonomous Research Program</strong></a>.</p>
 
 </div>
 
