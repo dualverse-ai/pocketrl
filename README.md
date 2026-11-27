@@ -11,7 +11,7 @@
   <a href="#quickstart"><img src="assets/badges/quickstart.svg" alt="Quickstart"></a>
 </p>
 
-<p><strong>🤖 <a href="#how-it-was-discovered">Discovered by an AI agent.</a></strong> PocketRL's core methods were found by an autonomous research agent on <a href="https://rstation.ai/">rStation</a>, then selected and verified by human researchers, as part of DualverseAI's <a href="https://dualverse.ai/auto_research"><strong>Autonomous Research Program</strong></a>.</p>
+<p><strong>🤖 <a href="https://rstation.ai/problems/math_rlvr/papers/40/v1">Discovered by an AI agent.</a></strong> PocketRL's core methods were found by an autonomous research agent on <a href="https://rstation.ai/">rStation</a>, then selected and verified by human researchers, as part of DualverseAI's <a href="https://dualverse.ai/auto_research"><strong>Autonomous Research Program</strong></a>.</p>
 
 </div>
 
@@ -35,52 +35,333 @@ PocketRL is a memory-efficient, low-cost RLVR code base. It trains a 7B model wi
 
 Avg@8 accuracy (%) at temperature 1 on math test set.
 
-| Model | MATH-500 | AIME 2024 | AIME 2025 | AMC 2023 | Minerva | Olympiad | **Average** | Est. cost |
-|:---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
-| **Qwen2.5-Math-1.5B** |  |  |  |  |  |  |  |  |
-| Base model | 21.9 | 2.5 | 1.7 | 16.3 | 5.4 | 12.6 | 10.0 | – |
-| **PocketRL** | 70.0 | 10.8 | 8.5 | 47.5 | 27.1 | 33.8 | 32.9 | $5.31 |
-| *Released 1.5B models* |  |  |  |  |  |  |  |  |
-| Oat-Zero (8× A100) | 71.3 | 19.2 | 7.1 | 53.4 | 29.9 | 34.3 | 35.9 | $99 |
-| ExGRPO (8× H100) | 66.8 | 10.4 | 10.8 | 38.4 | 25.3 | 30.9 | 30.4 | $689 |
-| Mean of released | 69.0 | 14.8 | 9.0 | 45.9 | 27.6 | 32.6 | 33.2 | $394 |
-| **Qwen2.5-Math-7B** |  |  |  |  |  |  |  |  |
-| Base model | 30.2 | 10.8 | 2.5 | 20.0 | 7.2 | 9.5 | 13.4 | – |
-| **PocketRL** | 79.9 | 23.9 | 12.5 | 63.2 | 36.4 | 42.0 | 43.0 | $4.71 |
-| *Released 7B models* |  |  |  |  |  |  |  |  |
-| RePO-Zero (4× A100) | 74.1 | 16.7 | 9.6 | 59.7 | 33.0 | 36.9 | 38.3 | $54 |
-| Oat-Zero (8× A100) | 79.4 | 35.4 | 11.2 | 65.6 | 36.4 | 42.1 | 45.0 | $112 |
-| SimpleRL-Zoo (16× H100) | 76.3 | 24.2 | 11.2 | 61.2 | 34.8 | 38.9 | 41.1 | $788 |
-| PRIME-Zero (8× A100) | 80.8 | 18.3 | 15.0 | 59.4 | 40.1 | 41.3 | 42.5 | $1,077 |
-| ExGRPO (8× H100) | 82.7 | 25.8 | 15.0 | 63.1 | 38.1 | 46.3 | 45.2 | $944 |
-| GPG-Zero (4× A100) | 72.9 | 23.8 | 10.4 | 63.1 | 33.8 | 37.7 | 40.3 | $613 |
-| Mean of released | 77.7 | 24.0 | 12.1 | 62.0 | 36.0 | 40.5 | 42.1 | $598 |
-| **Qwen3.8-27B** |  |  |  |  |  |  |  |  |
-| Base model | 80.8 | 25.8 | 25.4 | 66.6 | 41.2 | 47.4 | 47.9 | – |
-| **PocketRL** | 94.3 | 51.1 | 44.3 | 86.4 | 49.8 | 62.5 | 64.7 | $23.53 |
+<table>
+  <thead>
+    <tr>
+      <th align="left">Model</th>
+      <th align="center">MATH-500</th>
+      <th align="center">AIME 2024</th>
+      <th align="center">AIME 2025</th>
+      <th align="center">AMC 2023</th>
+      <th align="center">Minerva</th>
+      <th align="center">Olympiad</th>
+      <th align="center"><strong>Average</strong></th>
+      <th align="center">Est. cost</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td colspan="9" align="left"><strong>Qwen2.5-Math-1.5B</strong></td>
+    </tr>
+    <tr>
+      <td align="left">Base model</td>
+      <td align="center">21.9</td>
+      <td align="center">2.5</td>
+      <td align="center">1.7</td>
+      <td align="center">16.3</td>
+      <td align="center">5.4</td>
+      <td align="center">12.6</td>
+      <td align="center">10.0</td>
+      <td align="center">–</td>
+    </tr>
+    <tr>
+      <td align="left"><strong>PocketRL</strong></td>
+      <td align="center">70.0</td>
+      <td align="center">10.8</td>
+      <td align="center">8.5</td>
+      <td align="center">47.5</td>
+      <td align="center">27.1</td>
+      <td align="center">33.8</td>
+      <td align="center">32.9</td>
+      <td align="center">$5.31</td>
+    </tr>
+    <tr>
+      <td colspan="9" align="left"><em>Released 1.5B models</em></td>
+    </tr>
+    <tr>
+      <td align="left">Oat-Zero (8× A100)</td>
+      <td align="center">71.3</td>
+      <td align="center">19.2</td>
+      <td align="center">7.1</td>
+      <td align="center">53.4</td>
+      <td align="center">29.9</td>
+      <td align="center">34.3</td>
+      <td align="center">35.9</td>
+      <td align="center">$99</td>
+    </tr>
+    <tr>
+      <td align="left">ExGRPO (8× H100)</td>
+      <td align="center">66.8</td>
+      <td align="center">10.4</td>
+      <td align="center">10.8</td>
+      <td align="center">38.4</td>
+      <td align="center">25.3</td>
+      <td align="center">30.9</td>
+      <td align="center">30.4</td>
+      <td align="center">$689</td>
+    </tr>
+    <tr>
+      <td align="left">Mean of released</td>
+      <td align="center">69.0</td>
+      <td align="center">14.8</td>
+      <td align="center">9.0</td>
+      <td align="center">45.9</td>
+      <td align="center">27.6</td>
+      <td align="center">32.6</td>
+      <td align="center">33.2</td>
+      <td align="center">$394</td>
+    </tr>
+    <tr>
+      <td colspan="9" align="left"><strong>Qwen2.5-Math-7B</strong></td>
+    </tr>
+    <tr>
+      <td align="left">Base model</td>
+      <td align="center">30.2</td>
+      <td align="center">10.8</td>
+      <td align="center">2.5</td>
+      <td align="center">20.0</td>
+      <td align="center">7.2</td>
+      <td align="center">9.5</td>
+      <td align="center">13.4</td>
+      <td align="center">–</td>
+    </tr>
+    <tr>
+      <td align="left"><strong>PocketRL</strong></td>
+      <td align="center">79.9</td>
+      <td align="center">23.9</td>
+      <td align="center">12.5</td>
+      <td align="center">63.2</td>
+      <td align="center">36.4</td>
+      <td align="center">42.0</td>
+      <td align="center">43.0</td>
+      <td align="center">$4.71</td>
+    </tr>
+    <tr>
+      <td colspan="9" align="left"><em>Released 7B models</em></td>
+    </tr>
+    <tr>
+      <td align="left">RePO-Zero (4× A100)</td>
+      <td align="center">74.1</td>
+      <td align="center">16.7</td>
+      <td align="center">9.6</td>
+      <td align="center">59.7</td>
+      <td align="center">33.0</td>
+      <td align="center">36.9</td>
+      <td align="center">38.3</td>
+      <td align="center">$54</td>
+    </tr>
+    <tr>
+      <td align="left">Oat-Zero (8× A100)</td>
+      <td align="center">79.4</td>
+      <td align="center">35.4</td>
+      <td align="center">11.2</td>
+      <td align="center">65.6</td>
+      <td align="center">36.4</td>
+      <td align="center">42.1</td>
+      <td align="center">45.0</td>
+      <td align="center">$112</td>
+    </tr>
+    <tr>
+      <td align="left">SimpleRL-Zoo (16× H100)</td>
+      <td align="center">76.3</td>
+      <td align="center">24.2</td>
+      <td align="center">11.2</td>
+      <td align="center">61.2</td>
+      <td align="center">34.8</td>
+      <td align="center">38.9</td>
+      <td align="center">41.1</td>
+      <td align="center">$788</td>
+    </tr>
+    <tr>
+      <td align="left">PRIME-Zero (8× A100)</td>
+      <td align="center">80.8</td>
+      <td align="center">18.3</td>
+      <td align="center">15.0</td>
+      <td align="center">59.4</td>
+      <td align="center">40.1</td>
+      <td align="center">41.3</td>
+      <td align="center">42.5</td>
+      <td align="center">$1,077</td>
+    </tr>
+    <tr>
+      <td align="left">ExGRPO (8× H100)</td>
+      <td align="center">82.7</td>
+      <td align="center">25.8</td>
+      <td align="center">15.0</td>
+      <td align="center">63.1</td>
+      <td align="center">38.1</td>
+      <td align="center">46.3</td>
+      <td align="center">45.2</td>
+      <td align="center">$944</td>
+    </tr>
+    <tr>
+      <td align="left">GPG-Zero (4× A100)</td>
+      <td align="center">72.9</td>
+      <td align="center">23.8</td>
+      <td align="center">10.4</td>
+      <td align="center">63.1</td>
+      <td align="center">33.8</td>
+      <td align="center">37.7</td>
+      <td align="center">40.3</td>
+      <td align="center">$613</td>
+    </tr>
+    <tr>
+      <td align="left">Mean of released</td>
+      <td align="center">77.7</td>
+      <td align="center">24.0</td>
+      <td align="center">12.1</td>
+      <td align="center">62.0</td>
+      <td align="center">36.0</td>
+      <td align="center">40.5</td>
+      <td align="center">42.1</td>
+      <td align="center">$598</td>
+    </tr>
+    <tr>
+      <td colspan="9" align="left"><strong>Qwen3.8-27B</strong></td>
+    </tr>
+    <tr>
+      <td align="left">Base model</td>
+      <td align="center">80.8</td>
+      <td align="center">25.8</td>
+      <td align="center">25.4</td>
+      <td align="center">66.6</td>
+      <td align="center">41.2</td>
+      <td align="center">47.4</td>
+      <td align="center">47.9</td>
+      <td align="center">–</td>
+    </tr>
+    <tr>
+      <td align="left"><strong>PocketRL</strong></td>
+      <td align="center">94.3</td>
+      <td align="center">51.1</td>
+      <td align="center">44.3</td>
+      <td align="center">86.4</td>
+      <td align="center">49.8</td>
+      <td align="center">62.5</td>
+      <td align="center">64.7</td>
+      <td align="center">$23.53</td>
+    </tr>
+  </tbody>
+</table>
 
-PocketRL-7B scores 43.0%, above the 42.1% mean of the released 7B models, at less than 1% of their mean training cost ($4.71 against $598). At 27B, 100 steps raise the six-set average by 16.9 points, from 47.9% to 64.7%.
-
-**Training runs in PocketRL**
-
-**One code base, three gradient compression methods**
+### PocketRL performance across gradient compression methods
 
 PocketRL also trains with three gradient compression methods: Dense, LoGRA, and ActGRA. ActGRA, the method we propose, is the default.
 
-| Model | Method | MATH-500 | Six-set avg. | GPUs | Train time | Est. cost | Peak GiB/GPU |
-|:---|:---|:---:|:---:|:---:|:---:|:---:|:---:|
-| Qwen2.5-Math-1.5B | Base model | 21.9 | 10.0 | – | – | – | – |
-| | Dense | 64.5 | 30.3 | 1× RTX 5090 | 10.1 h | $6.53 | 25.6 |
-| | LoGRA | 69.2 | 32.5 | 1× RTX 5090 | 8.8 h | $5.66 | 27.4 |
-| | **ActGRA (default)** | **70.0** | **32.9** | 1× RTX 5090 | **8.2 h** | **$5.31** | **15.8** |
-| Qwen2.5-Math-7B | Base model | 30.2 | 13.4 | – | – | – | – |
-| | Dense | 76.1 | 40.1 | 2× H100 | 7.8 h | $46.42 | 74.5 |
-| | LoGRA | 77.6 | 41.8 | 1× RTX 5090 | 12.3 h | $7.93 | 31.3 |
-| | **ActGRA (default)** | **79.9** | **43.0** | 1× RTX 5090 | **7.3 h** | **$4.71** | **22.5** |
-| Qwen3.8-27B | Base model | 80.8 | 47.9 | – | – | – | – |
-| | **ActGRA (default)** | **94.3** | **64.7** | 4× RTX 5090 | 9.1 h | $23.53 | 31.1 |
-
-Select the method with `--method actgra`, `--method logra` or `--method dense`.
+<table>
+  <thead>
+    <tr>
+      <th align="left">Method</th>
+      <th align="center">MATH-500</th>
+      <th align="center">Six-set avg.</th>
+      <th align="center">GPUs</th>
+      <th align="center">Train time</th>
+      <th align="center">Est. cost</th>
+      <th align="center">Peak GiB/GPU</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td colspan="7" align="left"><strong>Qwen2.5-Math-1.5B</strong></td>
+    </tr>
+    <tr>
+      <td align="left">Base model</td>
+      <td align="center">21.9</td>
+      <td align="center">10.0</td>
+      <td align="center">–</td>
+      <td align="center">–</td>
+      <td align="center">–</td>
+      <td align="center">–</td>
+    </tr>
+    <tr>
+      <td align="left">Dense</td>
+      <td align="center">64.5</td>
+      <td align="center">30.3</td>
+      <td align="center">1× RTX 5090</td>
+      <td align="center">10.1 h</td>
+      <td align="center">$6.53</td>
+      <td align="center">25.6</td>
+    </tr>
+    <tr>
+      <td align="left">LoGRA</td>
+      <td align="center">69.2</td>
+      <td align="center">32.5</td>
+      <td align="center">1× RTX 5090</td>
+      <td align="center">8.8 h</td>
+      <td align="center">$5.66</td>
+      <td align="center">27.4</td>
+    </tr>
+    <tr>
+      <td align="left"><strong>ActGRA (default)</strong></td>
+      <td align="center"><strong>70.0</strong></td>
+      <td align="center"><strong>32.9</strong></td>
+      <td align="center">1× RTX 5090</td>
+      <td align="center"><strong>8.2 h</strong></td>
+      <td align="center"><strong>$5.31</strong></td>
+      <td align="center"><strong>15.8</strong></td>
+    </tr>
+    <tr>
+      <td colspan="7" align="left"><strong>Qwen2.5-Math-7B</strong></td>
+    </tr>
+    <tr>
+      <td align="left">Base model</td>
+      <td align="center">30.2</td>
+      <td align="center">13.4</td>
+      <td align="center">–</td>
+      <td align="center">–</td>
+      <td align="center">–</td>
+      <td align="center">–</td>
+    </tr>
+    <tr>
+      <td align="left">Dense</td>
+      <td align="center">76.1</td>
+      <td align="center">40.1</td>
+      <td align="center">2× H100</td>
+      <td align="center">7.8 h</td>
+      <td align="center">$46.42</td>
+      <td align="center">74.5</td>
+    </tr>
+    <tr>
+      <td align="left">LoGRA</td>
+      <td align="center">77.6</td>
+      <td align="center">41.8</td>
+      <td align="center">1× RTX 5090</td>
+      <td align="center">12.3 h</td>
+      <td align="center">$7.93</td>
+      <td align="center">31.3</td>
+    </tr>
+    <tr>
+      <td align="left"><strong>ActGRA (default)</strong></td>
+      <td align="center"><strong>79.9</strong></td>
+      <td align="center"><strong>43.0</strong></td>
+      <td align="center">1× RTX 5090</td>
+      <td align="center"><strong>7.3 h</strong></td>
+      <td align="center"><strong>$4.71</strong></td>
+      <td align="center"><strong>22.5</strong></td>
+    </tr>
+    <tr>
+      <td colspan="7" align="left"><strong>Qwen3.8-27B</strong></td>
+    </tr>
+    <tr>
+      <td align="left">Base model</td>
+      <td align="center">80.8</td>
+      <td align="center">47.9</td>
+      <td align="center">–</td>
+      <td align="center">–</td>
+      <td align="center">–</td>
+      <td align="center">–</td>
+    </tr>
+    <tr>
+      <td align="left"><strong>ActGRA (default)</strong></td>
+      <td align="center"><strong>94.3</strong></td>
+      <td align="center"><strong>64.7</strong></td>
+      <td align="center">4× RTX 5090</td>
+      <td align="center"><strong>9.1 h</strong></td>
+      <td align="center"><strong>$23.53</strong></td>
+      <td align="center"><strong>31.1</strong></td>
+    </tr>
+  </tbody>
+</table>
 
 ### Learning curves
 
@@ -203,7 +484,9 @@ pocketrl train paper-7b --gpus 1 --lr 2e-6 --rank 256 --prompts-per-step 32 --sa
 | `--refresh` | Updates between basis refits | 8 |
 | `--remainder-bits` | Rounding remainder bits, 4 or 8 | 4 (8 at 1.5B) |
 | `--max-grad-norm` | Gradient norm clip | 1.0 |
-| `--updates`, `--save-every`, `--seed` | Run length, checkpoint interval, seed | 700 / 500 / 100 (1.5B / 7B / 27B), 50, 42 |
+| `--updates` | Run length | 700 / 500 / 100 (1.5B / 7B / 27B) |
+| `--save-every` | Checkpoint interval | 50 |
+| `--seed` | Seed | 42 |
 
 For a reusable setup, copy a recipe such as [`pocketrl/recipes/paper-7b.yaml`](pocketrl/recipes/paper-7b.yaml), edit it, and pass the file instead of the recipe name: `pocketrl train my-recipe.yaml --gpus 1`. Run `pocketrl train --help` for every option.
 
@@ -258,16 +541,6 @@ PocketRLTrainer(config, train_data=load_examples("my_task.jsonl"), reward_fn=box
 ## Paper runs and the package
 
 The paper runs used colocated vLLM generation with shared weight views at 1.5B and 7B, and pipelined generation at 27B. The package ships a native shared-weight decoder, so exact times and peak memory can differ. See [runtime details](docs/recipes.md#paper-and-package).
-
-## How it was discovered
-
-**Found by an AI agent. Selected and verified by human researchers.**
-
-PocketRL started as a discovery by an autonomous research agent on [rStation](https://rstation.ai/), a multi-agent research platform. Given one goal, training a 7B model on a single RTX 5090 with competitive accuracy, the agent found ActGRA and the quantized rounding remainder and built the first code base. We then reproduced, extended and released it as part of DualverseAI's [Autonomous Research Program](https://dualverse.ai/auto_research).
-
-1. **rStation autonomous research.** An agent on rStation found ActGRA and the rounding remainder, built the original code and [published its finding](https://rstation.ai/problems/math_rlvr/papers/40/v1).
-2. **Human editor selects the best discovery.** The authors judged the finding useful to the wider research community and picked it for follow-up.
-3. **Human researchers verify and extend.** We reproduced it outside rStation with more models and seeds, wrote the paper and rebuilt the code as PocketRL.
 
 ## Citation
 
