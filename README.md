@@ -6,7 +6,7 @@
 
 <p>
   <a href="https://dualverse-ai.github.io/pocketrl/"><img src="assets/badges/project.svg" alt="Project page"></a>
-  <a href="docs/pocketrl.pdf"><img src="assets/badges/paper.svg" alt="Paper PDF"></a>
+  <a href="https://arxiv.org/abs/2611.37942"><img src="assets/badges/paper.svg" alt="Paper on arXiv"></a>
   <a href="https://huggingface.co/stephenchungmh/pocketrl"><img src="assets/badges/models.svg" alt="Hugging Face models"></a>
   <a href="#quickstart"><img src="assets/badges/quickstart.svg" alt="Quickstart"></a>
 </p>
@@ -546,10 +546,13 @@ The paper runs used colocated vLLM generation with shared weight views at 1.5B a
 
 ```bibtex
 @misc{chung2026pocketrl,
-  title  = {PocketRL: Training a 7B Language Model with Reinforcement Learning on One RTX 5090},
-  author = {Chung, Stephen and Du, Wenyu},
-  year   = {2026},
-  note   = {DualverseAI}
+  title         = {PocketRL: Training a 7B Language Model with Reinforcement Learning on One RTX 5090},
+  author        = {Chung, Stephen and Du, Wenyu},
+  year          = {2026},
+  eprint        = {2611.37942},
+  archivePrefix = {arXiv},
+  primaryClass  = {cs.LG},
+  url           = {https://arxiv.org/abs/2611.37942}
 }
 ```
 
