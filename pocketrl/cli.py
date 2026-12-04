@@ -22,7 +22,7 @@ def _common(parser):
     parser.add_argument("recipe", nargs="?", default="quickstart", help="Built-in recipe name or YAML file")
     parser.add_argument("--model", help="Hugging Face model ID or local model directory")
     parser.add_argument("--gpus", type=int, help="Number of CUDA devices to use from CUDA_VISIBLE_DEVICES")
-    parser.add_argument("--device", choices=("cpu", "cuda"))
+    parser.add_argument("--device", choices=("cpu", "cuda", "mps"))
     parser.add_argument("--data", help="Dataset name, Hugging Face source, or JSONL path")
     parser.add_argument("--reward", help="Built-in reward or importable module:function")
     parser.add_argument("--seed", type=int)

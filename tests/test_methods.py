@@ -57,11 +57,56 @@ def test_rollout_backend_selection():
     from pocketrl.config import TrainConfig
     from pocketrl.engine import resolve_rollout_backend
 
-    # CPU, the tiny model and multi-GPU runs always use the native decoder.
+    # CPU, MPS, the tiny model and multi-GPU runs always use the native decoder.
     assert resolve_rollout_backend("auto", model="tiny", device="cpu", gpus=1) == "native"
+    assert resolve_rollout_backend("auto", model="Qwen/Qwen2.5-Math-7B", device="mps", gpus=1) == "native"
     assert resolve_rollout_backend("auto", model="Qwen/Qwen2.5-Math-7B", device="cuda", gpus=4) == "native"
     assert resolve_rollout_backend("native", model="Qwen/Qwen2.5-Math-7B", device="cuda", gpus=1) == "native"
     with pytest.raises(ValueError):
         resolve_rollout_backend("vllm", model="tiny", device="cpu", gpus=1)
     with pytest.raises(ValueError):
+        resolve_rollout_backend("vllm", model="Qwen/Qwen2.5-Math-7B", device="mps", gpus=1)
+    with pytest.raises(ValueError):
         TrainConfig(rollout_backend="fast")
+
+
+def test_mps_config_and_availability(monkeypatch):
+    from pocketrl.config import TrainConfig
+    from pocketrl.engine import Engine
+
+    assert TrainConfig(device="mps", gpus=1).device == "mps"
+    assert TrainConfig.from_recipe("paper-1.5b", device="mps").device == "mps"
+    with pytest.raises(ValueError):
+        TrainConfig(device="mps", gpus=2)
+    monkeypatch.setattr(torch.backends.mps, "is_available", lambda: False)
+    with pytest.raises(ValueError, match="MPS is not available"):
+        Engine("tiny", device="mps", gpus=1)
+
+
+@pytest.mark.skipif(not torch.backends.mps.is_available(), reason="MPS is not available")
+@pytest.mark.parametrize("method", ["actgra", "dense"])
+def test_mps_trains_resumes_and_evaluates(tmp_path, method):
+    run = tmp_path / f"mps-{method}"
+    main(["train", "--device", "mps", "--method", method, "--updates", "2", "--output", str(run)])
+    second = run / "step-000002"
+    assert (second / "optimizer.pt").is_file()
+
+    main(["train", "--device", "mps", "--method", method, "--updates", "3", "--resume", "--output", str(run)])
+    third = run / "step-000003"
+    assert (third / "optimizer.pt").is_file()
+    assert not (second / "optimizer.pt").exists()
+
+    before, after = _weights(second), _weights(third)
+    changed = [name for name in after if name.startswith("model.layers.") and not torch.equal(before[name], after[name])]
+    assert changed, f"{method} did not update any decoder weight on MPS resume"
+
+    output = tmp_path / f"mps-{method}-eval.jsonl"
+    main(["eval", "--device", "mps", "--checkpoint", str(run), "--output", str(output)])
+    rows = [json.loads(line) for line in output.read_text().splitlines()]
+    assert len(rows) == 16 * 8
+
+
+@pytest.mark.skipif(not torch.backends.mps.is_available(), reason="MPS is not available")
+def test_mps_rejects_logra(tmp_path):
+    with pytest.raises(ValueError, match="not supported on MPS"):
+        main(["train", "--device", "mps", "--method", "logra", "--updates", "1", "--output", str(tmp_path / "logra")])
