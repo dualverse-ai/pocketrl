@@ -420,11 +420,12 @@ Standard RLVR spends most of its GPU memory on two things: the Adam optimizer st
 
 ### Installation
 
-PocketRL needs Linux, Python 3.10 or later and PyTorch 2.6 or later. On RTX 5090s, use a PyTorch build for CUDA 12.8 or newer.
+PocketRL needs Python 3.10 or later and PyTorch 2.6 or later. On RTX 5090s, use a PyTorch build for CUDA 12.8 or newer.
 
 ```sh
 git clone https://github.com/dualverse-ai/pocketrl.git
 cd pocketrl
+pip install -e '.[math]'           # Apple Silicon
 pip install -e '.[math,vllm]'      # math grader and vLLM evaluation
 pip install -e '.[math,vllm,hybrid]'  # also needed for the 27B model
 ```
@@ -473,6 +474,7 @@ pocketrl train paper-7b --gpus 1 --lr 2e-6 --rank 256 --prompts-per-step 32 --sa
 
 | Flag | Meaning | Paper value |
 |:---|:---|:---:|
+| `--device` | `mps` for Apple Silicon (native backend; tested with PyTorch 2.15) | `cuda` |
 | `--method` | Gradient method: `actgra`, `logra` or `dense` | `actgra` |
 | `--lr` | Learning rate | 1e-6 |
 | `--prompts-per-step` | Questions per update | 16 |
