@@ -190,10 +190,14 @@ class Engine:
             if not 0 < gpus <= torch.cuda.device_count():
                 raise ValueError(f"Requested {gpus} GPUs with {torch.cuda.device_count()} visible")
             self.devices = tuple(torch.device("cuda", index) for index in range(gpus))
+        elif device == "mps" and gpus == 1:
+            if not torch.backends.mps.is_available():
+                raise ValueError("MPS is not available on this machine")
+            self.devices = (torch.device("mps"),)
         elif device == "cpu" and gpus == 1:
             self.devices = (torch.device("cpu"),)
         else:
-            raise ValueError("Use cpu with one device or cuda with a GPU count")
+            raise ValueError("Use cpu or mps with one device, or cuda with a GPU count")
         precision = getattr(torch, dtype)
         if model == "tiny":
             if gpus > 2:

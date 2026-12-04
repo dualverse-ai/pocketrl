@@ -105,6 +105,8 @@ class LoGRA:
     def __init__(self, engine, *, rank, lr, remainder_bits, max_grad_norm, seed):
         if engine.hybrid:
             raise ValueError("LoGRA's KL probe supports Qwen2 and Qwen2.5 models; use ActGRA for hybrid models")
+        if any(device.type == "mps" for device in engine.devices):
+            raise ValueError("LoGRA's forward-mode KL probe is not supported on MPS; use ActGRA or Dense")
         self.engine = engine
         model = engine.model
         self.rank, self.lr, self.remainder_bits = rank, lr, remainder_bits

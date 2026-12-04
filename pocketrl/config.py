@@ -62,8 +62,8 @@ class TrainConfig:
             raise ValueError("seed must be in [0, 2**31)")
         if self.remainder_bits not in (4, 8):
             raise ValueError("remainder_bits must be 4 or 8")
-        if self.device not in ("cpu", "cuda") or (self.device == "cpu" and self.gpus != 1):
-            raise ValueError("Use device='cpu' with gpus=1, or device='cuda'")
+        if self.device not in ("cpu", "cuda", "mps") or (self.device in ("cpu", "mps") and self.gpus != 1):
+            raise ValueError("Use device='cpu' or device='mps' with gpus=1, or device='cuda'")
         if self.rollout_backend not in ("auto", "vllm", "native"):
             raise ValueError("rollout_backend must be auto, vllm or native")
         if not 0 < self.gpu_memory_utilization < 1:
