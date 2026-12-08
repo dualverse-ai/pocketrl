@@ -21,7 +21,9 @@ and restores the caller's signal handler after grading.
 
 import re
 import signal
+from decimal import Decimal, InvalidOperation
 from itertools import islice, zip_longest
+from math import isfinite
 from typing import Optional
 
 import sympy
@@ -424,6 +426,10 @@ def is_latex_equal(given_answer: str, ground_truth: str) -> bool:
                     return False
                 if ground_truth_normalized == given_normalized:
                     return True
+                # Math-Verify can interpret scientific notation as a product with E.
+                integer_match = _compare_integers(ground_truth_normalized, given_normalized)
+                if integer_match is not None:
+                    return integer_match
 
                 # Next call math verify.
                 given_answer.replace("\n", "")
@@ -505,19 +511,51 @@ def _parse_latex(expr: str) -> str:
     return expr.strip()
 
 
-def _is_float(num: str) -> bool:
+def _integer_value(expr: str, *, truncate: bool = False) -> Optional[Decimal]:
     try:
-        float(num)
-        return True
-    except ValueError:
-        return False
+        # Keep the float literal syntax, including the placement of underscores.
+        approximate = float(expr)
+        value = Decimal(expr)
+    except (ValueError, InvalidOperation):
+        return None
+    if not value.is_finite():
+        return None
+
+    integer = value.to_integral_value()
+    if value == integer:
+        return integer if integer else Decimal(0)
+
+    if not isfinite(approximate):
+        return None
+    nearest = round(approximate)
+    if abs(approximate - nearest) > 1e-7:
+        return None
+    if approximate.is_integer():
+        # A float that rounded to an integer can hide an error larger than
+        # the tolerance. Build exact bounds without Decimal context rounding.
+        scaled = nearest * 10**7
+        if not Decimal(f"{scaled - 1}e-7") <= value <= Decimal(f"{scaled + 1}e-7"):
+            return None
+    return Decimal(int(approximate) if truncate else nearest)
 
 
-def _is_int(x: float) -> bool:
-    try:
-        return abs(x - int(round(x))) <= 1e-7
-    except:
-        return False
+def _normalize_integer(expr: str, *, truncate: bool = False) -> Optional[str]:
+    integer = _integer_value(expr, truncate=truncate)
+    if integer is None:
+        return None
+    # Keep exponents compact when expanding would exceed both the old float
+    # range (309 digits) and the input length.
+    if integer.adjusted() >= max(309, len(expr)):
+        return str(integer)
+    return format(integer, "f")
+
+
+def _compare_integers(left: str, right: str) -> Optional[bool]:
+    left_integer = _integer_value(left)
+    right_integer = _integer_value(right)
+    if left_integer is not None and right_integer is not None:
+        return left_integer == right_integer
+    return None
 
 
 def _is_frac(expr: str) -> bool:
@@ -531,12 +569,6 @@ def _str_is_int(x: str) -> bool:
         return abs(x - int(round(x))) <= 1e-7
     except:
         return False
-
-
-def _str_to_int(x: str) -> bool:
-    x = x.replace(",", "")
-    x = float(x)
-    return int(x)
 
 
 def _inject_implicit_mixed_number(step: str):
@@ -606,8 +638,9 @@ def _normalize(expr: str) -> str:
         expr = expr[1:-1]
 
     expr = re.sub(",\\\\! *", "", expr)
-    if _is_float(expr) and _is_int(float(expr)):
-        expr = str(int(round(float(expr))))
+    integer = _normalize_integer(expr)
+    if integer is not None:
+        return integer
     if "\\" in expr:
         try:
             expr = _parse_latex(expr)
@@ -618,6 +651,8 @@ def _normalize(expr: str) -> str:
     expr = re.sub("- *", "-", expr)
 
     expr = _inject_implicit_mixed_number(expr)
+    # Check groups before deleting spaces around commas introduced by "or"/"and".
+    has_thousands_groups = re.fullmatch(r"\s*[+-]?\d{1,3}(?:,\d{3})+(?:[.eE][^,]*)?\s*", expr)
     expr = expr.replace(" ", "")
 
     # if we somehow still have latex braces here, just drop them
@@ -627,10 +662,8 @@ def _normalize(expr: str) -> str:
     # don't be case sensitive for text answers
     expr = expr.lower()
 
-    if _str_is_int(expr):
-        expr = str(_str_to_int(expr))
-
-    return expr
+    integer_text = expr.replace(",", "") if has_thousands_groups else _strip_properly_formatted_commas(expr)
+    return _normalize_integer(integer_text, truncate=True) or expr
 
 
 def count_unknown_letters_in_expr(expr: str):
@@ -743,6 +776,9 @@ def grade_answer_sympy(given_answer: str, ground_truth: str) -> bool:
 
     if ground_truth_normalized == given_normalized:
         return True
+    integer_match = _compare_integers(ground_truth_normalized, given_normalized)
+    if integer_match is not None:
+        return integer_match
 
     if len(given_normalized) == 0:
         return False
