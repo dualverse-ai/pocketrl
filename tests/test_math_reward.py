@@ -71,6 +71,16 @@ def test_boxed_compatible_numeric_forms(text, target):
     assert _score([(text, target)]) == [1.0]
 
 
+@pytest.mark.parametrize(("formatted", "plain"), [
+    ("1,000.99999999", "1000.99999999"),
+    ("-1,000.99999999", "-1000.99999999"),
+    (r"\displaystyle 1000.99999999", "1000.99999999"),
+    (r"\displaystyle -1000.99999999", "-1000.99999999"),
+])
+def test_boxed_matching_decimals_with_different_spelling(formatted, plain):
+    assert _score([(formatted, plain), (plain, formatted)]) == [1.0, 1.0]
+
+
 def test_boxed_large_integer_exponents_stay_compact():
     from pocketrl._math_grader import _normalize
 
