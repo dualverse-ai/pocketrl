@@ -46,44 +46,57 @@ class RoundingRemainder:
         row_count, width = weight.shape
         for start in range(0, row_count, 1024):
             stop = min(start + 1024, row_count)
-            target = weight[start:stop]
             if self.bits == 4:
                 # Even chunk size keeps the start of each chunk aligned to a byte.
-                packed = self.counts[start * width // 2:(stop * width + 1) // 2]
-                counts = torch.stack((packed & 0x0F, packed >> 4), dim=1)
-                counts = counts.flatten()[:target.numel()].reshape_as(target).float().sub_(8)
-                scale = 8
+                stored_counts = self.counts[start * width // 2:(stop * width + 1) // 2]
             else:
-                counts = self.counts[start:stop].float()
-                scale = 127
+                stored_counts = self.counts[start:stop]
+            # Release this block's FP32 temporaries before starting the next block.
+            self._add_low_rank_block_(weight[start:stop], update[start:stop], basis, stored_counts, generator)
 
-            high = target.float()
-            reconstructed = high.add_(counts.mul_(1.0 / scale).mul_(_half_ulp(high)))
-            lifted = update[start:stop] @ basis
-            reconstructed.add_(lifted)
-            rounded = reconstructed.to(torch.bfloat16)
-            next_high = rounded.float()
-            next_half_ulp = _half_ulp(next_high)
-            stochastic = torch.empty_like(reconstructed).uniform_(generator=generator)
-            quantized = reconstructed.sub_(next_high).div_(next_half_ulp).mul_(scale)
-            quantized.add_(stochastic).floor_()
+    def _add_low_rank_block_(
+        self,
+        target: torch.Tensor,
+        update: torch.Tensor,
+        basis: torch.Tensor,
+        stored_counts: torch.Tensor,
+        generator: torch.Generator,
+    ) -> None:
+        if self.bits == 4:
+            counts = torch.stack((stored_counts & 0x0F, stored_counts >> 4), dim=1)
+            counts = counts.flatten()[:target.numel()].reshape_as(target).float().sub_(8)
+            scale = 8
+        else:
+            counts = stored_counts.float()
+            scale = 127
 
-            if self.bits == 4:
-                # Carry +8 to the neighboring BF16 value, then store its signed remainder.
-                carry = quantized >= 8
-                if bool(carry.any()):
-                    shifted = (next_high[carry] + 2.0 * next_half_ulp[carry]).to(torch.bfloat16)
-                    shifted_high = shifted.float()
-                    shifted_counts = (next_high[carry] + next_half_ulp[carry] - shifted_high)
-                    shifted_counts.div_(_half_ulp(shifted_high)).mul_(scale).round_()
-                    rounded[carry] = shifted
-                    quantized[carry] = shifted_counts
-                nibbles = quantized.clamp_(-8, 7).add_(8).to(torch.uint8).flatten()
-                packed.copy_(nibbles[::2])
-                packed[:nibbles.numel() // 2].bitwise_or_(nibbles[1::2] << 4)
-            else:
-                self.counts[start:stop].copy_(quantized.clamp_(-127, 127))
-            target.copy_(rounded)
+        high = target.float()
+        reconstructed = high.add_(counts.mul_(1.0 / scale).mul_(_half_ulp(high)))
+        lifted = update @ basis
+        reconstructed.add_(lifted)
+        rounded = reconstructed.to(torch.bfloat16)
+        next_high = rounded.float()
+        next_half_ulp = _half_ulp(next_high)
+        stochastic = torch.empty_like(reconstructed).uniform_(generator=generator)
+        quantized = reconstructed.sub_(next_high).div_(next_half_ulp).mul_(scale)
+        quantized.add_(stochastic).floor_()
+
+        if self.bits == 4:
+            # Carry +8 to the neighboring BF16 value, then store its signed remainder.
+            carry = quantized >= 8
+            if bool(carry.any()):
+                shifted = (next_high[carry] + 2.0 * next_half_ulp[carry]).to(torch.bfloat16)
+                shifted_high = shifted.float()
+                shifted_counts = (next_high[carry] + next_half_ulp[carry] - shifted_high)
+                shifted_counts.div_(_half_ulp(shifted_high)).mul_(scale).round_()
+                rounded[carry] = shifted
+                quantized[carry] = shifted_counts
+            nibbles = quantized.clamp_(-8, 7).add_(8).to(torch.uint8).flatten()
+            stored_counts.copy_(nibbles[::2])
+            stored_counts[:nibbles.numel() // 2].bitwise_or_(nibbles[1::2] << 4)
+        else:
+            stored_counts.copy_(quantized.clamp_(-127, 127))
+        target.copy_(rounded)
 
 
 @dataclass

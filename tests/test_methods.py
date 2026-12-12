@@ -44,6 +44,39 @@ def test_resume_rejects_a_different_method(tmp_path):
         main(["train", "--method", "dense", "--updates", "2", "--resume", "--output", str(run)])
 
 
+@pytest.mark.parametrize("bits,dtype", [(4, torch.bfloat16), (8, torch.float32)])
+def test_low_rank_remainder_across_row_blocks(bits, dtype):
+    from pocketrl.actgra import RoundingRemainder
+
+    weight = torch.full((1025, 3), 1.5, dtype=torch.bfloat16)
+    remainder = RoundingRemainder(weight, bits)
+    generator = torch.Generator().manual_seed(42)
+    update = torch.zeros((1025, 1), dtype=dtype)
+    update[-2] = -1 / 128
+    update[-1] = 1 / 256
+    basis = torch.tensor([[1, 2, -1]], dtype=dtype)
+
+    # At 1.5 the last row moves by half, one and minus half a BF16 ULP.
+    expected = weight.clone()
+    expected[-2] -= basis[0] / 128
+    expected[-1, 1] += 1 / 128
+    remainder.add_low_rank_(weight, update, basis, generator)
+    if bits == 4:
+        expected[-1, 0] += 1 / 128  # +8 carries, leaving -8 in the low nibble.
+        assert (remainder.counts[:-2] == 0x88).all()
+        assert remainder.counts[-2:].tolist() == [0x80, 0x00]
+    else:
+        assert (remainder.counts[:-1] == 0).all()
+        assert remainder.counts[-1].tolist() == [127, 0, -127]
+    assert torch.equal(weight, expected)
+
+    # The second update consumes the remainders, giving exact whole ULPs.
+    remainder.add_low_rank_(weight, update, basis, generator)
+    expected[-2] -= basis[0] / 128
+    expected[-1] = 1.5 + basis[0] / 128
+    assert torch.equal(weight, expected)
+
+
 def test_logra_step_scale_matches_the_predicted_kl_rule():
     from pocketrl.methods import kl_step_scale
 
