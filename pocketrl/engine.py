@@ -32,26 +32,36 @@ class Draw:
     finished: bool
 
 
+_TINY_VOCAB = {
+    word: index for index, word in enumerate(["<unk>", "<pad>", "<eos>", "+", "="] + [str(i) for i in range(8)])
+}
+
+
+def _rebuild_rotary_embedding(policy, config, device):
+    # RoPE's nonpersistent buffers are computed in FP32 on the target device.
+    with torch.device(device):
+        policy.model.rotary_emb = type(policy.model.rotary_emb)(config)
+
+
 def _tiny(dtype, device):
     from tokenizers import Tokenizer
     from tokenizers.models import WordLevel
     from tokenizers.pre_tokenizers import WhitespaceSplit
     from transformers import PreTrainedTokenizerFast, Qwen2Config, Qwen2ForCausalLM
 
-    words = ["<unk>", "<pad>", "<eos>", "+", "="] + [str(i) for i in range(8)]
-    vocab = {word: index for index, word in enumerate(words)}
-    raw = Tokenizer(WordLevel(vocab, unk_token="<unk>"))
+    raw = Tokenizer(WordLevel(_TINY_VOCAB, unk_token="<unk>"))
     raw.pre_tokenizer = WhitespaceSplit()
     tokenizer = PreTrainedTokenizerFast(
         tokenizer_object=raw, unk_token="<unk>", pad_token="<pad>", eos_token="<eos>",
     )
     model = Qwen2ForCausalLM(Qwen2Config(
-        vocab_size=len(vocab), hidden_size=32, intermediate_size=64, num_hidden_layers=2,
+        vocab_size=len(_TINY_VOCAB), hidden_size=32, intermediate_size=64, num_hidden_layers=2,
         num_attention_heads=4, num_key_value_heads=2, max_position_embeddings=128,
-        eos_token_id=vocab["<eos>"], pad_token_id=vocab["<pad>"], tie_word_embeddings=False,
+        eos_token_id=_TINY_VOCAB["<eos>"], pad_token_id=_TINY_VOCAB["<pad>"], tie_word_embeddings=False,
         attn_implementation="sdpa",
-    ))
-    return model.to(device, dtype=dtype), tokenizer
+    )).to(device, dtype=dtype)
+    _rebuild_rotary_embedding(model, model.config, device)
+    return model, tokenizer
 
 
 def _card(name, num_layers, count):
@@ -62,24 +72,34 @@ def _card(name, num_layers, count):
     return 0
 
 
+def _load_tokenizer(root, config):
+    from transformers import AutoTokenizer, PreTrainedTokenizerFast
+
+    tokenizer_file = root / "tokenizer.json"
+    if config.model_type == "qwen2" and config.vocab_size == len(_TINY_VOCAB) and tokenizer_file.is_file():
+        model = json.loads(tokenizer_file.read_text(encoding="utf-8")).get("model", {})
+        if model.get("type") == "WordLevel" and model.get("vocab") == _TINY_VOCAB:
+            # AutoTokenizer can replace the saved WordLevel backend with Qwen2's BPE.
+            return PreTrainedTokenizerFast.from_pretrained(root, trust_remote_code=False)
+    return AutoTokenizer.from_pretrained(root, trust_remote_code=False)
+
+
 def _load(model, revision, devices, dtype):
     from huggingface_hub import snapshot_download
     from safetensors import safe_open
-    from transformers import AutoConfig, AutoModelForCausalLM, AutoTokenizer
+    from transformers import AutoConfig, AutoModelForCausalLM
 
     root = Path(model)
     if not root.is_dir():
         root = Path(snapshot_download(model, revision=revision, allow_patterns=[
             "*.json", "*.safetensors", "*.txt", "*.model", "*.jinja",
         ]))
-    tokenizer = AutoTokenizer.from_pretrained(root, trust_remote_code=False)
     config = AutoConfig.from_pretrained(root, trust_remote_code=False)
+    tokenizer = _load_tokenizer(root, config)
     config = getattr(config, "text_config", config)
     if config.model_type not in ("qwen2", "qwen3_5_text"):
         raise ValueError("PocketRL's shared decoder supports Qwen2, Qwen2.5 and Qwen3.5-style hybrid text policies")
     config._attn_implementation = "sdpa"
-    # Construct the rotary embedding on a real device. Its small nonpersistent
-    # buffers are not stored in safetensors.
     _import_model_code(config)
     with torch.device("meta"):
         policy = AutoModelForCausalLM.from_config(config, trust_remote_code=False)
@@ -114,8 +134,7 @@ def _load(model, revision, devices, dtype):
                 parent, _, attribute = name.rpartition(".")
                 setattr(policy.get_submodule(parent), attribute,
                         nn.Parameter(tensor.to(devices[stage], dtype=target_dtype), requires_grad=False))
-    with torch.device(devices[0]):
-        policy.model.rotary_emb = type(policy.model.rotary_emb)(config)
+    _rebuild_rotary_embedding(policy, config, devices[0])
     if config.tie_word_embeddings:
         if len(devices) > 1:
             raise ValueError("Tied embedding models require one device")
