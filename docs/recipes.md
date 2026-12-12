@@ -18,6 +18,8 @@ On an RTX 5090, use a PyTorch build with Blackwell support (CUDA 12.8 or newer).
 
 Pass `--resume` to the original training command to load the latest committed optimizer, BF16 policy, basis, and rounding remainder. `--updates` sets the target update count. Use `--save-every` to adjust checkpoint cadence. Earlier policy exports can be evaluated by passing their `step-000000` style directories to `--checkpoint`.
 
+If saving stops before `latest.json` is updated, retrying the step needs temporary space for a fresh export. PocketRL reuses the existing directory only if every file matches byte for byte. On a conflict, keep the step named by `latest.json` in place, move the uncommitted directory named in the error outside the run directory, and retry with `--resume`.
+
 ## Evaluation
 
 Sample eight responses at temperature 1 and top-p 1 on MATH-500, AIME 2024, AIME 2025, AMC 2023, Minerva Math, and OlympiadBench. For greedy scores, use `--samples 1 --temperature 0`. The evaluator reports each set and their unweighted mean for one checkpoint. To reproduce the paper aggregation, average the six scores within each seed, then compute the mean and standard error across the three seeds.
