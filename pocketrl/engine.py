@@ -292,17 +292,18 @@ class Engine:
             self.rollout.release()
 
     @torch.no_grad()
-    def generate(self, prompts, *, samples, max_new_tokens, context_length, temperature, top_p, seed):
+    def generate(self, prompts, *, samples, max_new_tokens, context_length, temperature, top_p, seed,
+                 prompt_offset=0):
         if self.rollout is not None:
             groups = self.rollout.generate(
                 list(prompts), samples=samples, max_new_tokens=max_new_tokens,
                 context_length=context_length, temperature=temperature, top_p=top_p, seed=seed,
-                stop_ids=self.eos_ids,
+                stop_ids=self.eos_ids, prompt_offset=prompt_offset,
             )
             yield from groups
             return
         device = self.devices[-1]
-        generator = torch.Generator(device=device).manual_seed(seed)
+        generator = torch.Generator(device=device).manual_seed(seed + prompt_offset)
         for prompt in prompts:
             budget = min(max_new_tokens, context_length - len(prompt))
             if not prompt or budget < 1:
