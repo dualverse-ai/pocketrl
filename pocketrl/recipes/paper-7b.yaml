@@ -6,7 +6,7 @@ prompt_mode: qwen-math
 output: runs/paper-7b
 device: cuda
 gpus: 1
-gpu_memory_utilization: 0.70
+gpu_memory_utilization: 0.67
 updates: 500
 prompts_per_step: 16
 samples: 8
