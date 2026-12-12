@@ -4,6 +4,10 @@ import math
 
 
 def group_advantages(rewards, objective):
+    # Even math.fsum([0.1] * 3) / 3 rounds above the shared reward.
+    if len(set(rewards)) == 1 and math.isfinite(rewards[0]):
+        return [0.0] * len(rewards)
+
     mean = math.fsum(rewards) / len(rewards)
     centered = [reward - mean for reward in rewards]
     if objective == "grpo":
