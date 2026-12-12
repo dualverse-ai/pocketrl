@@ -41,7 +41,8 @@ def test_uniform_rewards_skip_optimizer_step(tmp_path):
         return next(groups)
 
     config = TrainConfig(
-        output=str(tmp_path), prompts_per_step=1, samples=3, updates=2, max_rounds=3, save_every=1,
+        output=str(tmp_path), prompts_per_step=1, samples=3, max_new_tokens=1,
+        updates=2, max_rounds=3, save_every=1,
     )
     checkpoint = PocketRLTrainer(config, reward_fn=reward).train()
     metrics = _metrics(tmp_path)
