@@ -6,6 +6,7 @@ import sys
 from types import SimpleNamespace
 
 import pytest
+import torch
 
 from pocketrl import PocketRLTrainer, TrainConfig
 from pocketrl.engine import Engine
@@ -17,23 +18,26 @@ from pocketrl.vllm_rollout import VLLMRollout
 class RecordingLLM:
     def __init__(self):
         self.calls = []
-        self.action_logprobs = None
+        self.model = None
 
     def generate(self, inputs, sampling_params, use_tqdm):
         self.calls.append(sampling_params)
+        prompts = [item["prompt_token_ids"] for item in inputs]
+        if self.model is not None:
+            # The toy prompts have equal length. Score all one-token draws in one forward.
+            logits = self.model(torch.tensor(prompts), use_cache=False).logits[:, -1]
+            scores = logits.float().log_softmax(-1)
+
         results = []
-        for prompt, params in zip(inputs, sampling_params, strict=True):
-            ids = prompt["prompt_token_ids"]
-            # Return completions out of order so their indices matter.
+        for row, (ids, params) in enumerate(zip(prompts, sampling_params, strict=True)):
             outputs = []
-            for index in reversed(range(params.n)):
-                if self.action_logprobs is None:
+            for index in reversed(range(params.n)):  # Exercise draw ordering.
+                if self.model is None:
                     token = 10 * ids[0] + index
                     logprobs = None
                 else:
                     token = 5 + index  # The tiny tokenizer's digits 0 through 7.
-                    value = self.action_logprobs(ids, [token]).item()
-                    logprobs = [{token: SimpleNamespace(logprob=value)}]
+                    logprobs = [{token: SimpleNamespace(logprob=scores[row, token].item())}]
                 outputs.append(SimpleNamespace(
                     index=index, token_ids=[token], finish_reason="length", logprobs=logprobs,
                 ))
@@ -55,7 +59,7 @@ def llm(monkeypatch):
 def test_rollout_seeds_after_skipped_update_and_resume(tmp_path, monkeypatch, llm):
     def cpu_engine(model, **kwargs):
         engine = Engine(model, device="cpu")
-        llm.action_logprobs = engine.action_logprobs
+        llm.model = engine.model
         rollout = object.__new__(VLLMRollout)
         rollout.llm, rollout.released = llm, False
         rollout.release = lambda: None
@@ -67,10 +71,8 @@ def test_rollout_seeds_after_skipped_update_and_resume(tmp_path, monkeypatch, ll
 
     def reward(prompts, completions, **kwargs):
         assert completions == list("01234567") * 16
-        scores = [0.0] * len(prompts)
-        if len(llm.calls) > 1:
-            scores[0] = 1.0
-        return scores
+        # Skip round one, then give only the first group a reward signal.
+        return [float(len(llm.calls) > 1)] + [0.0] * (len(prompts) - 1)
 
     config = TrainConfig(output=str(tmp_path / "full"), seed=7, prompts_per_step=16, samples=8,
                          updates=2, max_new_tokens=1, max_rounds=3)
@@ -79,16 +81,14 @@ def test_rollout_seeds_after_skipped_update_and_resume(tmp_path, monkeypatch, ll
     for batch in llm.calls:
         assert len(batch) == 16
         assert all(p.n == 8 and p.stop_token_ids == [2] and p.logprobs == 0 for p in batch)
-    assert len(set(child_seeds(first))) == 128
-    assert child_seeds(first) + child_seeds(second) == list(range(config.seed, config.seed + 256))
-    assert child_seeds(third) == list(range(config.seed + 256, config.seed + 384))
+    assert child_seeds(first + second + third) == list(range(config.seed, config.seed + 384))
 
     llm.calls.clear()
     split = replace(config, output=str(tmp_path / "split"))
     checkpoint = PocketRLTrainer(replace(split, updates=1), reward_fn=reward).train()
     assert json.loads((checkpoint / "run.json").read_text())["round"] == 2
     PocketRLTrainer(split, reward_fn=reward).train(resume=True)
-    assert list(map(child_seeds, llm.calls)) == list(map(child_seeds, [first, second, third]))
+    assert llm.calls == [first, second, third]
 
 
 @pytest.mark.parametrize("samples,seed", [(8, 42), (1, 42), (3, 2**31 - 1)])
@@ -106,7 +106,6 @@ def test_eval_seeds_across_tail_batch(tmp_path, llm, samples, seed):
     first, tail = llm.calls
     assert len(first) == 16 and len(tail) == 1
     assert all(p.n == samples for p in first + tail)
-    assert set(child_seeds(first)).isdisjoint(child_seeds(tail))
     assert child_seeds(first + tail) == list(range(seed, seed + 17 * samples))
     records = [json.loads(line) for line in path.read_text().splitlines()]
     assert [(r["row"], r["draw"], r["reward"]) for r in records] == [
@@ -114,7 +113,7 @@ def test_eval_seeds_across_tail_batch(tmp_path, llm, samples, seed):
     ]
 
     engine.generate([[i] for i in range(17)], **args)
-    assert child_seeds(llm.calls[-1]) == child_seeds(first + tail)
+    assert llm.calls[-1] == first + tail
 
 
 def test_vllm_seed_range_includes_last_child(llm):
