@@ -22,6 +22,15 @@ Pass `--resume` to the original training command to load the latest committed op
 
 Sample eight responses at temperature 1 and top-p 1 on MATH-500, AIME 2024, AIME 2025, AMC 2023, Minerva Math, and OlympiadBench. For greedy scores, use `--samples 1 --temperature 0`. The evaluator reports each set and their unweighted mean for one checkpoint. To reproduce the paper aggregation, average the six scores within each seed, then compute the mean and standard error across the three seeds.
 
+## vLLM sampling seeds
+
+For both training and evaluation, prompt `i` gets `samples` consecutive seeds starting at
+`seed + i * samples`. Training counts prompts from zero across all rollout rounds, including
+rounds without an update. Resume continues from the saved round. Evaluation starts from
+row zero and keeps the same seeds across batch boundaries. Earlier versions reused seeds
+across prompts, so upgrading can change sampled responses even with the same seed or checkpoint.
+Native sampling is unchanged.
+
 ## Paper and package
 
 PocketRL's packaged trainer shares rollout and backward weights through its native decoder. The paper's 1.5B and 7B runs used colocated vLLM generation with shared weight views. The 27B runs used four contiguous stages with a pipelined rollout scheduler. The scores, times, and VRAM in the README come from those paper runs. Decoder, sampling RNG, and runtime version can affect an exact replay. `pip install -e '.[vllm]'` enables `pocketrl eval --backend vllm` for supported CUDA and model combinations.

@@ -22,6 +22,14 @@ def available():
     return importlib.util.find_spec("vllm") is not None
 
 
+def prompt_seed(seed, prompt_index, samples):
+    """vLLM adds the draw index to the parent seed. Reserve a full block per prompt."""
+    first = seed + prompt_index * samples
+    if not 0 <= first <= 2**63 - samples:
+        raise ValueError("vLLM sampling seeds must fit in a nonnegative signed 64-bit integer")
+    return first
+
+
 def _configure():
     import sys
 
@@ -194,15 +202,17 @@ class VLLMRollout:
         self.released = False
 
     def generate(self, prompts, *, samples, max_new_tokens, context_length, temperature, top_p, seed,
-                 stop_ids):
+                 stop_ids, prompt_offset=0):
         from vllm import SamplingParams
 
         self.restore()
         params = [
-            SamplingParams(n=samples, max_tokens=min(max_new_tokens, context_length - len(prompt)),
-                           temperature=temperature, top_p=top_p, seed=seed + index, logprobs=0,
-                           stop_token_ids=sorted(stop_ids), skip_special_tokens=False, detokenize=False)
-            for index, prompt in enumerate(prompts)
+            SamplingParams(
+                n=samples, max_tokens=min(max_new_tokens, context_length - len(prompt)),
+                temperature=temperature, top_p=top_p, seed=prompt_seed(seed, index, samples),
+                logprobs=0, stop_token_ids=sorted(stop_ids), skip_special_tokens=False, detokenize=False,
+            )
+            for index, prompt in enumerate(prompts, start=prompt_offset)
         ]
         outputs = self.llm.generate([{"prompt_token_ids": list(prompt)} for prompt in prompts],
                                     sampling_params=params, use_tqdm=False)

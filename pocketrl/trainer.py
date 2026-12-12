@@ -181,10 +181,17 @@ class PocketRLTrainer:
                                   max_prompt_tokens=config.context_length - 1)
                     for row in rows
                 ]
+                if backend == "vllm":
+                    # Skipped updates still consume a full round of prompts.
+                    seed = config.seed
+                    prompt_offset = (round_number - 1) * config.prompts_per_step
+                else:
+                    seed = config.seed + round_number
+                    prompt_offset = 0
                 draws = list(engine.generate(
                     prompts, samples=config.samples, max_new_tokens=config.max_new_tokens,
                     context_length=config.context_length, temperature=config.temperature,
-                    top_p=config.top_p, seed=config.seed + round_number,
+                    top_p=config.top_p, seed=seed, prompt_offset=prompt_offset,
                 ))
                 if len(draws) != len(rows) or any(len(group) != config.samples for group in draws):
                     raise RuntimeError("Rollout returned an incomplete draw group")

@@ -25,7 +25,7 @@ def evaluate(engine, rows, reward, *, samples, max_new_tokens, context_length, t
                                          max_prompt_tokens=context_length - 1) for row in batch]
                 groups = list(engine.generate(
                     prompts, samples=samples, max_new_tokens=max_new_tokens, context_length=context_length,
-                    temperature=temperature, top_p=top_p, seed=seed + offset,
+                    temperature=temperature, top_p=top_p, seed=seed, prompt_offset=offset,
                 ))
                 if len(groups) != len(batch) or any(len(group) != samples for group in groups):
                     raise RuntimeError("Evaluation rollout returned incomplete groups")
