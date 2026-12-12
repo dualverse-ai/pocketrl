@@ -1,4 +1,5 @@
 import json
+import math
 
 import pytest
 import torch
@@ -14,6 +15,43 @@ def _weights(path):
     from safetensors.torch import load_file
 
     return load_file(str(path / "model.safetensors"))
+
+
+@pytest.mark.parametrize("objective", ["dr-grpo", "grpo"])
+def test_group_advantages_distinguish_exact_ties(objective):
+    from pocketrl.loss import group_advantages
+
+    for rewards in ([0.1] * 3, [-0.1] * 3, [0.1] * 8):
+        assert group_advantages(rewards, objective) == [0.0] * len(rewards)
+
+    # Three adjacent floats with an exactly representable mean of 0.75.
+    gap = math.ulp(0.75)
+    rewards = [0.75 - gap, 0.75, 0.75 + gap]
+    expected = gap if objective == "dr-grpo" else gap / (gap * math.sqrt(2 / 3) + 1e-4)
+    assert group_advantages(rewards, objective) == [-expected, 0.0, expected]
+
+
+def test_uniform_rewards_skip_optimizer_step(tmp_path):
+    from pocketrl import PocketRLTrainer, TrainConfig
+
+    mixed = [1.0, 0.0, 0.0]
+    groups = iter([mixed, [0.1] * 3, mixed])
+
+    def reward(prompts, completions, **kwargs):
+        return next(groups)
+
+    config = TrainConfig(
+        output=str(tmp_path), prompts_per_step=1, samples=3, max_new_tokens=1,
+        updates=2, max_rounds=3, save_every=1,
+    )
+    checkpoint = PocketRLTrainer(config, reward_fn=reward).train()
+    metrics = _metrics(tmp_path)
+    assert [row["step"] for row in metrics] == [1, 1, 2]
+    assert metrics[1]["frac_reward_zero_std"] == 1.0
+    assert metrics[1]["updated"] is False
+    assert metrics[1]["grad_norm"] == 0.0
+    saved = json.loads((checkpoint / "run.json").read_text())
+    assert (saved["step"], saved["round"]) == (2, 3)
 
 
 @pytest.mark.parametrize("method", ["actgra", "logra", "dense"])
