@@ -15,7 +15,7 @@ import re
 import torch
 from torch import nn
 
-from .actgra import BETAS, EPSILON, SEED_MASK, RoundingRemainder
+from .actgra import BETAS, EPSILON, SEED_MASK, RoundingRemainder, _small_grad_hook
 
 
 # Settings of the LoGRA runs in the paper (authors' Molt implementation, RowAdam, kl_mode="auto").
@@ -138,6 +138,10 @@ class LoGRA:
         ) if self._small else None
         self._hooks = [layer.module.register_forward_hook(self._sketch_hook(layer)) for layer in self._layers.values()]
         self._hooks.append(model.model.embed_tokens.register_forward_hook(self._embed_anchor))
+        self._hooks.extend(
+            parameter.register_post_accumulate_grad_hook(_small_grad_hook(master, lambda: self._step_active))
+            for parameter, master in self._small.values()
+        )
 
     def _embed_anchor(self, _module, _inputs, output):
         if self._step_active and torch.is_grad_enabled():
@@ -169,8 +173,9 @@ class LoGRA:
     def begin_step(self) -> None:
         if self._step_active:
             raise RuntimeError("Finish the previous LoGRA update first")
-        for parameter, _ in self._small.values():
+        for parameter, master in self._small.values():
             parameter.grad = None
+            master.grad = None
         self._step_active = True
 
     @torch.no_grad()
@@ -221,9 +226,9 @@ class LoGRA:
             if layer.sketch is None:
                 raise RuntimeError(f"Missing LoGRA backward sketch for {layer.name}")
             squares += float(layer.sketch.square().sum())
-        for parameter, _ in self._small.values():
-            if parameter.grad is not None:
-                squares += float(parameter.grad.float().square().sum())
+        for _, master in self._small.values():
+            if master.grad is not None:
+                squares += float(master.grad.square().sum())
         norm = math.sqrt(squares)
         if not math.isfinite(norm):
             raise FloatingPointError("LoGRA gradient norm is nonfinite")
@@ -265,9 +270,8 @@ class LoGRA:
             )
             layer.update = None
         if self._adam is not None:
-            for parameter, master in self._small.values():
-                master.grad = torch.zeros_like(master) if parameter.grad is None else parameter.grad.float().mul_(clip)
-                parameter.grad = None
+            for _, master in self._small.values():
+                master.grad = torch.zeros_like(master) if master.grad is None else master.grad.mul_(clip)
             self._adam.step()
             for parameter, master in self._small.values():
                 parameter.copy_(master)

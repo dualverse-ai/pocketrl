@@ -15,6 +15,21 @@ EPSILON = 1e-8
 SEED_MASK = 0x7FFF_FFFF_FFFF_FFFF
 
 
+def _small_grad_hook(master, is_step_active):
+    """Flush each leaf gradient into the FP32 AdamW master's gradient."""
+    @torch.no_grad()
+    def flush(parameter):
+        if not is_step_active():
+            return
+        if master.grad is None:
+            master.grad = parameter.grad.float()
+        else:
+            master.grad.add_(parameter.grad)
+        parameter.grad = None
+
+    return flush
+
+
 def _half_ulp(weight: torch.Tensor) -> torch.Tensor:
     exponent = (weight.view(torch.int32) & 0x7F800000).view(torch.float32)
     return exponent.mul_(1.0 / 256.0).clamp_min_(1.1920929e-7)
@@ -248,6 +263,10 @@ class ActGRA:
         for layer in self._layers.values():
             self._hooks.append(layer.module.register_forward_hook(self._projection_hook(layer)))
         self._hooks.append(model.model.embed_tokens.register_forward_hook(self._embed_anchor))
+        self._hooks.extend(
+            parameter.register_post_accumulate_grad_hook(_small_grad_hook(master, lambda: self._step_active))
+            for parameter, master in self._small.values()
+        )
 
     @property
     def needs_refit(self) -> bool:
@@ -323,8 +342,9 @@ class ActGRA:
     def begin_step(self) -> None:
         if self._step_active or self._calibrating or self.needs_refit:
             raise RuntimeError("Finish calibration before beginning an ActGRA update")
-        for parameter, _ in self._small.values():
+        for parameter, master in self._small.values():
             parameter.grad = None
+            master.grad = None
         self._step_active = True
 
     @torch.no_grad()
@@ -339,9 +359,9 @@ class ActGRA:
             if gradient is None:
                 raise RuntimeError(f"Missing ActGRA backward gradient for {layer.name}")
             squares[gradient.device].add_(gradient.square().sum())
-        for parameter, _ in self._small.values():
-            if parameter.grad is not None:
-                squares[parameter.device].add_(parameter.grad.float().square().sum())
+        for _, master in self._small.values():
+            if master.grad is not None:
+                squares[master.device].add_(master.grad.square().sum())
         norm = math.sqrt(sum(float(total) for total in squares.values()))
         if not math.isfinite(norm):
             raise FloatingPointError("ActGRA gradient norm is nonfinite")
@@ -350,11 +370,8 @@ class ActGRA:
         for layer in self._layers.values():
             layer.apply(next_step, clip, self.lr, self._generators[layer.module.weight.device])
         if self._adam is not None:
-            for parameter, master in self._small.values():
-                master.grad = (
-                    torch.zeros_like(master) if parameter.grad is None else parameter.grad.float().mul_(clip)
-                )
-                parameter.grad = None
+            for _, master in self._small.values():
+                master.grad = torch.zeros_like(master) if master.grad is None else master.grad.mul_(clip)
             self._adam.step()
             for parameter, master in self._small.values():
                 parameter.copy_(master)
