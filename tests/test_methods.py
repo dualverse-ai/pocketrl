@@ -141,6 +141,18 @@ def test_rollout_backend_selection():
         TrainConfig(rollout_backend="fast")
 
 
+def test_paper_7b_vllm_budget_fits_one_full_context():
+    from pocketrl.config import TrainConfig
+
+    config = TrainConfig.from_recipe("paper-7b")
+    # CUDA total and profiled non-KV bytes (including weights) on a 24 GB RTX 4090 with vLLM 0.32.
+    total_bytes = 25_393_692_672
+    non_kv_bytes = 16_685_987_840
+    bytes_per_token = 2 * 28 * 4 * 128 * 2  # K and V, layers, KV heads, head size, BF16 bytes
+    budget = math.ceil(total_bytes * config.gpu_memory_utilization)
+    assert budget - non_kv_bytes >= config.context_length * bytes_per_token
+
+
 def test_mps_config_and_availability(monkeypatch):
     from pocketrl.config import TrainConfig
     from pocketrl.engine import Engine
