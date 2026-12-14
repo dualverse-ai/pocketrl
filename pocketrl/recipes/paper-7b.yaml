@@ -6,7 +6,10 @@ prompt_mode: qwen-math
 output: runs/paper-7b
 device: cuda
 gpus: 1
-gpu_memory_utilization: 0.67
+gpu_memory_utilization: 0.55  # Fallback for other GPU names.
+gpu_memory_utilization_by_device:
+  NVIDIA GeForce RTX 4090: 0.67
+  NVIDIA GeForce RTX 5090: 0.55
 updates: 500
 prompts_per_step: 16
 samples: 8

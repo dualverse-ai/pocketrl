@@ -1,5 +1,6 @@
 import json
 import math
+from types import SimpleNamespace
 
 import pytest
 import torch
@@ -142,16 +143,119 @@ def test_rollout_backend_selection():
 
 
 def test_paper_7b_vllm_budget_fits_context_and_kv_restore():
-    from pocketrl.config import TrainConfig
+    from pocketrl.config import TrainConfig, select_gpu_memory_utilization
 
     config = TrainConfig.from_recipe("paper-7b")
+    fraction = select_gpu_memory_utilization(
+        config.gpu_memory_utilization, config.gpu_memory_utilization_by_device, "NVIDIA GeForce RTX 4090",
+    )
     # Reproduce the vLLM 0.32 budget on a 24 GB RTX 4090 using the measured CUDA memory snapshot.
     total_bytes = 25_393_692_672
     non_kv_bytes = 16_685_987_840  # Includes the shared BF16 weights.
     free_after_update = 469_041_152  # Available at KV restore with the failing 0.70 setting.
     bytes_per_token = 2 * 28 * 4 * 128 * 2  # K and V, layers, KV heads, head size, BF16 bytes
-    kv_budget = math.ceil(total_bytes * config.gpu_memory_utilization) - non_kv_bytes
+    kv_budget = math.ceil(total_bytes * fraction) - non_kv_bytes
     assert config.context_length * bytes_per_token <= kv_budget <= free_after_update
+
+
+def test_paper_7b_vllm_budget_fits_context_and_kv_restore_on_h7():
+    from pocketrl.config import TrainConfig, select_gpu_memory_utilization
+
+    config = TrainConfig.from_recipe("paper-7b")
+    fraction = select_gpu_memory_utilization(
+        config.gpu_memory_utilization, config.gpu_memory_utilization_by_device, "NVIDIA GeForce RTX 5090",
+    )
+    # H7 vLLM 0.31 logged a 5.39 GiB KV budget at 0.67, with only 4.0 GiB at restore.
+    # Estimate the new budget using the same non-KV footprint and the logged 31.36 GiB CUDA total.
+    kv_budget_gib = 5.39 + (fraction - 0.67) * 31.36
+    bytes_per_token = 2 * 28 * 4 * 128 * 2
+    assert config.context_length * bytes_per_token / 2**30 <= kv_budget_gib <= 4.0
+
+
+def test_vllm_memory_fraction_selection():
+    from pocketrl.config import TrainConfig, select_gpu_memory_utilization
+
+    config = TrainConfig.from_recipe("paper-7b")
+    overrides = config.gpu_memory_utilization_by_device
+    assert config.gpu_memory_utilization == 0.55
+    assert overrides == {"NVIDIA GeForce RTX 4090": 0.67, "NVIDIA GeForce RTX 5090": 0.55}
+    assert select_gpu_memory_utilization(0.6, overrides, "NVIDIA GeForce RTX 4090") == 0.67
+    assert select_gpu_memory_utilization(0.6, overrides, "NVIDIA GeForce RTX 5090") == 0.55
+    assert select_gpu_memory_utilization(0.6, overrides, "NVIDIA GeForce RTX 4090 D") == 0.6
+    assert select_gpu_memory_utilization(0.6, overrides, "nvidia geforce rtx 4090") == 0.6
+    assert select_gpu_memory_utilization(0.6, None, "NVIDIA GeForce RTX 4090") == 0.6
+
+
+@pytest.mark.parametrize("value", [True, False, None, "0.55", 0, -0.1, 1, float("nan"), float("inf")])
+def test_vllm_memory_fraction_rejects_invalid_values(value):
+    from pocketrl.config import TrainConfig
+
+    with pytest.raises(ValueError, match="gpu_memory_utilization"):
+        TrainConfig(gpu_memory_utilization=value)
+    with pytest.raises(ValueError, match="gpu_memory_utilization_by_device"):
+        TrainConfig(gpu_memory_utilization_by_device={"NVIDIA GeForce RTX 5090": value})
+
+
+@pytest.mark.parametrize("overrides", [0.55, [], {"": 0.55}, {42: 0.55}, {" GPU ": 0.55}])
+def test_vllm_memory_fraction_rejects_invalid_device_maps(overrides):
+    from pocketrl.config import TrainConfig
+
+    with pytest.raises(ValueError, match="gpu_memory_utilization_by_device"):
+        TrainConfig(gpu_memory_utilization_by_device=overrides)
+
+
+def test_vllm_memory_fraction_does_not_change_checkpoint_compatibility():
+    from pocketrl.config import TrainConfig
+    from pocketrl.trainer import PocketRLTrainer
+
+    old = PocketRLTrainer(TrainConfig())._compatibility()
+    new = PocketRLTrainer(TrainConfig(
+        gpu_memory_utilization=0.55,
+        gpu_memory_utilization_by_device={"NVIDIA GeForce RTX 4090": 0.67},
+    ))._compatibility()
+    assert new == old
+    assert "gpu_memory_utilization_by_device" not in old["config"]
+
+
+@pytest.mark.parametrize("backend,overrides,reserve,expected", [
+    ("vllm", {"NVIDIA GeForce RTX 4090": 0.67}, 0, 0.67),
+    ("vllm", {"NVIDIA GeForce RTX 4090": 0.67}, 1, 0.6),
+    ("vllm", None, 0, 0.55),
+    ("native", {"NVIDIA GeForce RTX 4090": 0.67}, 0, None),
+])
+def test_engine_applies_vllm_memory_fraction_before_reserve_cap(monkeypatch, backend, overrides,
+                                                              reserve, expected):
+    from pocketrl import engine
+
+    device_queries = []
+    vllm_fractions = []
+    policy = SimpleNamespace(
+        config=SimpleNamespace(model_type="qwen2", eos_token_id=1),
+        eval=lambda: policy, requires_grad_=lambda _: None,
+    )
+    tokenizer = SimpleNamespace(eos_token_id=1)
+
+    def gpu_name(device):
+        device_queries.append(device)
+        return "NVIDIA GeForce RTX 4090"
+
+    def vllm_policy(root, *, gpu_memory_utilization, **kwargs):
+        vllm_fractions.append(gpu_memory_utilization)
+        return policy, tokenizer, object()
+
+    monkeypatch.setattr(torch.cuda, "device_count", lambda: 1)
+    monkeypatch.setattr(torch.cuda, "get_device_name", gpu_name)
+    monkeypatch.setattr(torch.cuda, "mem_get_info", lambda: (7 << 30, 10 << 30))
+    monkeypatch.setattr(torch.cuda, "empty_cache", lambda: None)
+    monkeypatch.setattr(torch, "empty", lambda *args, **kwargs: object())
+    monkeypatch.setattr(engine, "_snapshot", lambda *args: "model")
+    monkeypatch.setattr(engine, "_load", lambda *args: (policy, tokenizer))
+    monkeypatch.setattr(engine, "_vllm_policy", vllm_policy)
+
+    engine.Engine("model", backend=backend, gpu_memory_utilization=0.55,
+                  gpu_memory_utilization_by_device=overrides, reserve_bytes=reserve)
+    assert device_queries == ([torch.device("cuda", 0)] if backend == "vllm" and overrides else [])
+    assert vllm_fractions == ([expected] if backend == "vllm" else [])
 
 
 def test_mps_config_and_availability(monkeypatch):

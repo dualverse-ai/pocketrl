@@ -24,6 +24,8 @@ def _import_model_code(config=None):
 from torch.nn import functional as F
 from torch.utils.checkpoint import checkpoint
 
+from .config import select_gpu_memory_utilization
+
 
 @dataclass
 class Draw:
@@ -201,7 +203,7 @@ class Engine:
     def __init__(self, model, *, revision=None, gpus=1, device="cuda", dtype="bfloat16",
                  backend="native", logprob_chunk_size=128, rollout_batch_size=8,
                  context_length=4096, seed=42, gpu_memory_utilization=0.35,
-                 reserve_bytes=0):
+                 reserve_bytes=0, gpu_memory_utilization_by_device=None):
         if backend not in ("native", "vllm"):
             raise ValueError("Engine backend must be native or vllm")
         self.rollout = None
@@ -229,6 +231,11 @@ class Engine:
         elif backend == "vllm":
             if device != "cuda" or gpus != 1 or dtype != "bfloat16":
                 raise ValueError("The vLLM rollout backend needs one CUDA GPU and BF16 weights")
+            if gpu_memory_utilization_by_device:
+                gpu_memory_utilization = select_gpu_memory_utilization(
+                    gpu_memory_utilization, gpu_memory_utilization_by_device,
+                    torch.cuda.get_device_name(self.devices[0]),
+                )
             root = _snapshot(model, revision)
             # Hold the optimizer's persistent state while vLLM measures free memory, so its KV
             # pool is sized around it. Released once vLLM has reserved its pool.
