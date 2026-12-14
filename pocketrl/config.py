@@ -3,6 +3,16 @@ from importlib.resources import files
 from pathlib import Path
 
 
+def _validate_memory_fraction(name, fraction):
+    if isinstance(fraction, bool) or not isinstance(fraction, (int, float)) or not 0 < fraction < 1:
+        raise ValueError(f"{name} must be a number strictly between 0 and 1")
+
+
+def select_gpu_memory_utilization(fallback, by_device, device_name):
+    """Resolve the rollout memory fraction by exact CUDA device name."""
+    return by_device.get(device_name, fallback) if by_device else fallback
+
+
 @dataclass(frozen=True)
 class TrainConfig:
     model: str = "tiny"
@@ -40,6 +50,7 @@ class TrainConfig:
     save_every: int = 50
     wandb: bool = False
     wandb_project: str = "pocketrl"
+    gpu_memory_utilization_by_device: dict[str, float] | None = None
 
     def __post_init__(self):
         for key in (
@@ -66,8 +77,15 @@ class TrainConfig:
             raise ValueError("Use device='cpu' or device='mps' with gpus=1, or device='cuda'")
         if self.rollout_backend not in ("auto", "vllm", "native"):
             raise ValueError("rollout_backend must be auto, vllm or native")
-        if not 0 < self.gpu_memory_utilization < 1:
-            raise ValueError("gpu_memory_utilization must be between 0 and 1")
+        _validate_memory_fraction("gpu_memory_utilization", self.gpu_memory_utilization)
+        by_device = self.gpu_memory_utilization_by_device
+        if by_device is not None:
+            if not isinstance(by_device, dict):
+                raise ValueError("gpu_memory_utilization_by_device must be a mapping")
+            for name, fraction in by_device.items():
+                if not isinstance(name, str) or not name or name != name.strip():
+                    raise ValueError("gpu_memory_utilization_by_device keys must be nonempty CUDA device names")
+                _validate_memory_fraction(f"gpu_memory_utilization_by_device[{name!r}]", fraction)
         if self.objective not in ("dr-grpo", "grpo"):
             raise ValueError("objective must be dr-grpo or grpo")
         if self.method not in ("actgra", "logra", "dense"):

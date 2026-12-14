@@ -95,7 +95,7 @@ class PocketRLTrainer:
     def _compatibility(self):
         config = asdict(self.config)
         for name in ("output", "updates", "max_rounds", "save_every", "wandb", "wandb_project",
-                     "rollout_backend", "gpu_memory_utilization"):
+                     "rollout_backend", "gpu_memory_utilization", "gpu_memory_utilization_by_device"):
             del config[name]
         if config["method"] == "actgra":
             # ActGRA is the default, so its checkpoints omit the method field; resume treats a missing field as ActGRA.
@@ -141,6 +141,7 @@ class PocketRLTrainer:
                 logprob_chunk_size=config.logprob_chunk_size, rollout_batch_size=config.rollout_batch_size,
                 context_length=config.context_length, seed=config.seed,
                 gpu_memory_utilization=config.gpu_memory_utilization, reserve_bytes=reserve,
+                gpu_memory_utilization_by_device=config.gpu_memory_utilization_by_device,
             )
             if config.method == "logra":
                 from .methods import LoGRA
