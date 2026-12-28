@@ -421,9 +421,9 @@ def is_latex_equal(given_answer: str, ground_truth: str) -> bool:
                     return False
                 # First conduct normalized string matching.
                 ground_truth_normalized, ground_truth_integer = _normalize_with_integer(ground_truth)
-                given_normalized, given_integer = _normalize_with_integer(given_answer)
-                if ground_truth_normalized is None:
+                if not ground_truth_normalized:
                     return False
+                given_normalized, given_integer = _normalize_with_integer(given_answer)
                 if ground_truth_normalized == given_normalized:
                     return True
                 # Math-Verify can interpret scientific notation as a product with E.
@@ -762,10 +762,9 @@ def extract_boxed_answer(solution: str) -> str:
 
 def grade_answer_sympy(given_answer: str, ground_truth: str) -> bool:
     ground_truth_normalized, ground_truth_integer = _normalize_with_integer(ground_truth)
-    given_normalized, given_integer = _normalize_with_integer(given_answer)
-
-    if ground_truth_normalized is None:
+    if not ground_truth_normalized:
         return False
+    given_normalized, given_integer = _normalize_with_integer(given_answer)
 
     if ground_truth_normalized == given_normalized:
         return True
@@ -818,7 +817,9 @@ def extract_answer(passage: str) -> str:
     return None
 
 
-def grade(model_answer: str, gt_answer: str, fast: bool = True):
+def grade(model_answer: Optional[str], gt_answer: Optional[str], fast: bool = True):
+    if not gt_answer or not model_answer:
+        return False
     if "\\boxed" in gt_answer:
         gt_answer = extract_answer(gt_answer)
     # Some paper rows have no reference. Matching two empty strings would

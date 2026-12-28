@@ -8,6 +8,8 @@ from pocketrl.rewards import resolve_reward, score_batch
 pytest.importorskip("math_verify")
 pytest.importorskip("pylatexenc")
 
+from pocketrl._math_grader import grade
+
 
 def _score(pairs):
     rows = [{"prompt": "Give the exact value.", "answer": answer} for _, answer in pairs]
@@ -120,6 +122,31 @@ def test_blank_box_cannot_match_after_unit_normalization():
     target = "a + b + c"
     texts = ["", "  ", r"\!", r"\text{ }", target, "a+b+c"]
     assert _score([(text, target) for text in texts]) == [0.0, 0.0, 0.0, 0.0, 1.0, 1.0]
+
+
+@pytest.mark.parametrize("target", [r"\text{ }", "cm", "degree", "{}"])
+@pytest.mark.parametrize("text", ["", " ", r"\!", r"\text{}", r"\text{ }"])
+def test_empty_normalized_reference_rejects_formatting_only_predictions(text, target):
+    assert _score([(text, target)]) == [0.0]
+    assert grade(text, target, fast=True) is False
+    assert grade(text, target, fast=False) is False
+
+
+@pytest.mark.parametrize("fast", [True, False])
+@pytest.mark.parametrize(("text", "target"), [(None, "0"), (None, r"\boxed{0}"), ("0", None)])
+def test_grade_rejects_none_in_either_argument(text, target, fast):
+    assert grade(text, target, fast=fast) is False
+
+
+@pytest.mark.parametrize(("text", "target"), [
+    ("a + b + c", "a+b+c"),
+    ("a+b+c", "a + b + c"),
+    ("0", "0"),
+])
+def test_valid_references_still_match(text, target):
+    assert _score([(text, target)]) == [1.0]
+    assert grade(text, target, fast=True) is True
+    assert grade(text, target, fast=False) is True
 
 
 def test_empty_reference_does_not_discard_other_answers():
