@@ -106,3 +106,22 @@ def test_boxed_large_integer_exponents_stay_compact():
 ])
 def test_boxed_invalid_numeric_forms_stay_incorrect(text, target):
     assert _score([(text, target)]) == [0.0]
+
+
+@pytest.mark.parametrize("target", ["", "   ", r"\boxed{}", r"\boxed{ }"])
+def test_missing_reference_gives_no_positive_reward(target):
+    # Some rows of the paper training set have an empty answer. They must not
+    # favor an empty completion over a numeric one during group centering.
+    assert _score([(text, target) for text in ("", " ", r"\text{}", "0", "2")]) == [0.0] * 5
+
+
+def test_blank_box_cannot_match_after_unit_normalization():
+    # Removing units and spaces can reduce a nonempty expression to "".
+    target = "a + b + c"
+    texts = ["", "  ", r"\!", r"\text{ }", target, "a+b+c"]
+    assert _score([(text, target) for text in texts]) == [0.0, 0.0, 0.0, 0.0, 1.0, 1.0]
+
+
+def test_empty_reference_does_not_discard_other_answers():
+    targets = ["", "0"]
+    assert _score([("", targets), ("0", targets), ("0", 0)]) == [0.0, 1.0, 1.0]

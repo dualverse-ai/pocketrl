@@ -807,7 +807,7 @@ def grade_answer_mathd(given_answer: str, ground_truth: str) -> bool:
     given_answer_normalized_mathd = mathd_normalize_answer(given_answer)
 
     # be at least as lenient as mathd
-    if ground_truth_normalized_mathd == given_answer_normalized_mathd:
+    if ground_truth_normalized_mathd and ground_truth_normalized_mathd == given_answer_normalized_mathd:
         return True
     return False
 
@@ -821,6 +821,10 @@ def extract_answer(passage: str) -> str:
 def grade(model_answer: str, gt_answer: str, fast: bool = True):
     if "\\boxed" in gt_answer:
         gt_answer = extract_answer(gt_answer)
+    # Some paper rows have no reference. Matching two empty strings would
+    # reward a blank box and penalize other completions in the same group.
+    if not gt_answer or not gt_answer.strip() or not model_answer.strip():
+        return False
     correct = grade_answer_mathd(model_answer, gt_answer) or grade_answer_sympy(
         model_answer, gt_answer
     )
